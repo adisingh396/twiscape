@@ -38,6 +38,7 @@ def process_and_append_tweets(raw_data_filename, cleaned_output_filename):
             existing_cleaned_tweets = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         existing_cleaned_tweets = []
+    seen = {t["tweet_id"] for t in existing_cleaned_tweets if t.get("tweet_id")}
     start_sno = len(existing_cleaned_tweets) + 1
 
     try:
@@ -68,6 +69,9 @@ def process_and_append_tweets(raw_data_filename, cleaned_output_filename):
             tweet_result = entry.get('content', {}).get('itemContent', {}).get('tweet_results', {}).get('result', {})
             if not tweet_result: continue
 
+            tweet_id = str(tweet_result.get("rest_id") or entry["entryId"].split("tweet-", 1)[1])
+            if tweet_id in seen:
+                continue
             creator_name = tweet_result['core']['user_results']['result']['core']['name']
 
             if 'note_tweet' in tweet_result and tweet_result.get('note_tweet', {}).get('is_expandable'):
@@ -76,7 +80,7 @@ def process_and_append_tweets(raw_data_filename, cleaned_output_filename):
                 content_text = tweet_result['legacy']['full_text']
 
             media_url = None
-            if 'extended_entities' in tweet_result['legacy'] and 'media' in tweet_result['legacy']['extended_entities']:
+            if tweet_result['legacy'].get('extended_entities', {}).get('media'):
                 media_item = tweet_result['legacy']['extended_entities']['media'][0]
                 if media_item.get('type') == 'photo':
                     media_url = media_item.get('media_url_https')
@@ -86,11 +90,13 @@ def process_and_append_tweets(raw_data_filename, cleaned_output_filename):
                     if best_variant: media_url = best_variant.get('url')
 
             newly_cleaned_tweets.append({
+                "tweet_id": tweet_id,
                 "serial_no": start_sno + len(newly_cleaned_tweets),
                 "creator_name": creator_name,
                 "content": content_text.strip(),
                 "media_url": media_url
             })
+            seen.add(tweet_id)
         except (KeyError, IndexError, TypeError):
             continue
 
